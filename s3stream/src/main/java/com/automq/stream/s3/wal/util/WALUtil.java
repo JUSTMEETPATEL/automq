@@ -116,22 +116,31 @@ public class WALUtil {
      */
     public static RandomAccessFile createFile(String path, long length, String openMode) throws IOException {
         File file = new File(path);
-        assert !file.exists();
 
         File parent = file.getParentFile();
         if (null != parent && !parent.exists() && !parent.mkdirs()) {
             throw new IOException("mkdirs " + parent + " fail");
         }
         RandomAccessFile raf = new RandomAccessFile(file, openMode);
-        long realLength = raf.length();
-        if (realLength == 0) {
-            // set length
-            raf.setLength(length);
-        } else if (realLength != length) {
-            // the file exists but not the same size as requested
-            throw new WALCapacityMismatchException(path, length, realLength);
+        try {
+            long realLength = raf.length();
+            if (realLength == 0) {
+                raf.setLength(length);
+            } else if (realLength != length) {
+                try {
+                    raf.close();
+                } catch (IOException ignored) {
+                }
+                throw new WALCapacityMismatchException(path, length, realLength);
+            }
+            return raf;
+        } catch (IOException e) {
+            try {
+                raf.close();
+            } catch (IOException ignored) {
+            }
+            throw e;
         }
-        return raf;
     }
 
     /**
